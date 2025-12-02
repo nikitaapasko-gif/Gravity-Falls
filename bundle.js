@@ -625,6 +625,20 @@ class LevelEditor extends Phaser.Scene {
         this.uiGroup.add(saveSlotBtn);
 
         y += 30;
+        const exportBtn = this.add.text(10, y, 'EXPORT FILE', { fontSize: '12px', backgroundColor: '#008800', padding: 5 })
+            .setInteractive({ useHandCursor: true })
+            .setScrollFactor(0)
+            .on('pointerdown', () => this.exportToFile());
+        this.uiGroup.add(exportBtn);
+
+        y += 30;
+        const exportAllBtn = this.add.text(10, y, 'EXPORT ALL', { fontSize: '12px', backgroundColor: '#00aa00', padding: 5 })
+            .setInteractive({ useHandCursor: true })
+            .setScrollFactor(0)
+            .on('pointerdown', () => this.exportAllLevels());
+        this.uiGroup.add(exportAllBtn);
+
+        y += 30;
         const loadBtn = this.add.text(10, y, 'LOAD JSON', { fontSize: '12px', backgroundColor: '#000044', padding: 5 })
             .setInteractive({ useHandCursor: true })
             .setScrollFactor(0)
@@ -846,6 +860,57 @@ class LevelEditor extends Phaser.Scene {
                 alert('Invalid Slot Number. Please enter 1-15.');
             }
         }
+    }
+
+    exportToFile() {
+        const slot = prompt('Enter Slot Number for File (1-15):');
+        if (slot) {
+            const slotNum = parseInt(slot);
+            if (slotNum >= 1 && slotNum <= 15) {
+                this.downloadLevelFile(slotNum, this.levelData);
+            } else {
+                alert('Invalid Slot Number. Please enter 1-15.');
+            }
+        }
+    }
+
+    exportAllLevels() {
+        let count = 0;
+        for (let i = 1; i <= 15; i++) {
+            const json = localStorage.getItem('level_' + i);
+            if (json) {
+                try {
+                    const data = JSON.parse(json);
+                    // Delay download to prevent browser blocking multiple downloads
+                    setTimeout(() => {
+                        this.downloadLevelFile(i, data);
+                    }, count * 500);
+                    count++;
+                } catch (e) {
+                    console.error('Failed to parse level ' + i, e);
+                }
+            }
+        }
+        if (count === 0) {
+            alert('No saved levels found in slots 1-15.');
+        } else {
+            alert(`Found ${count} levels. Downloading... Please allow multiple file downloads if prompted.`);
+        }
+    }
+
+    downloadLevelFile(slotNum, levelData) {
+        const json = JSON.stringify(levelData, null, 2);
+        const fileContent = `window.LEVELS = window.LEVELS || {};\nwindow.LEVELS[${slotNum}] = ${json};`;
+
+        const blob = new Blob([fileContent], { type: 'text/javascript' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `level_${slotNum}.js`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
     }
 
     loadFromSlot(slotNum) {
@@ -1099,17 +1164,24 @@ class LevelSelectScene extends Phaser.Scene {
                 const currentLevel = levelCount;
                 const savedLevelKey = 'level_' + currentLevel;
                 const hasSavedLevel = localStorage.getItem(savedLevelKey) !== null;
+                const hasFileLevel = window.LEVELS && window.LEVELS[currentLevel];
 
                 if (hasSavedLevel) {
-                    btnBg.setFillStyle(0xffd700); // Gold for saved levels
+                    btnBg.setFillStyle(0xffd700); // Gold for local save
+                } else if (hasFileLevel) {
+                    btnBg.setFillStyle(0x00ffff); // Cyan for file save
                 }
 
                 // Hover effects
                 btnBg.on('pointerover', () => {
-                    btnBg.setFillStyle(hasSavedLevel ? 0xffea00 : 0x00cc00);
+                    if (hasSavedLevel) btnBg.setFillStyle(0xffea00);
+                    else if (hasFileLevel) btnBg.setFillStyle(0xccffff);
+                    else btnBg.setFillStyle(0x00cc00);
                 });
                 btnBg.on('pointerout', () => {
-                    btnBg.setFillStyle(hasSavedLevel ? 0xffd700 : 0x00ff00);
+                    if (hasSavedLevel) btnBg.setFillStyle(0xffd700);
+                    else if (hasFileLevel) btnBg.setFillStyle(0x00ffff);
+                    else btnBg.setFillStyle(0x00ff00);
                 });
 
                 // Click
@@ -1161,7 +1233,7 @@ class LevelSelectScene extends Phaser.Scene {
         if (this.isTransitioning) return;
         this.isTransitioning = true;
 
-        // Check for saved level data
+        // Check for saved level data (Local Storage has priority)
         const savedLevelKey = 'level_' + levelIndex;
         const savedJson = localStorage.getItem(savedLevelKey);
 
@@ -1170,11 +1242,16 @@ class LevelSelectScene extends Phaser.Scene {
         if (savedJson) {
             try {
                 levelData = JSON.parse(savedJson);
-                console.log('Loaded custom level for slot ' + levelIndex);
+                console.log('Loaded custom level from localStorage for slot ' + levelIndex);
             } catch (e) {
                 console.error('Failed to parse saved level:', e);
-                // Fallback to example if parse fails
             }
+        }
+
+        // If no local save, check for file-based level
+        if (!levelData && window.LEVELS && window.LEVELS[levelIndex]) {
+            levelData = window.LEVELS[levelIndex];
+            console.log('Loaded file-based level for slot ' + levelIndex);
         }
 
         if (!levelData) {
