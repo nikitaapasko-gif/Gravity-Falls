@@ -624,19 +624,7 @@ class LevelEditor extends Phaser.Scene {
             .on('pointerdown', () => this.saveToSlot());
         this.uiGroup.add(saveSlotBtn);
 
-        y += 30;
-        const exportBtn = this.add.text(10, y, 'EXPORT FILE', { fontSize: '12px', backgroundColor: '#008800', padding: 5 })
-            .setInteractive({ useHandCursor: true })
-            .setScrollFactor(0)
-            .on('pointerdown', () => this.exportToFile());
-        this.uiGroup.add(exportBtn);
 
-        y += 30;
-        const exportAllBtn = this.add.text(10, y, 'EXPORT ALL', { fontSize: '12px', backgroundColor: '#00aa00', padding: 5 })
-            .setInteractive({ useHandCursor: true })
-            .setScrollFactor(0)
-            .on('pointerdown', () => this.exportAllLevels());
-        this.uiGroup.add(exportAllBtn);
 
         y += 30;
         const loadBtn = this.add.text(10, y, 'LOAD JSON', { fontSize: '12px', backgroundColor: '#000044', padding: 5 })
@@ -855,7 +843,28 @@ class LevelEditor extends Phaser.Scene {
             if (slotNum >= 1 && slotNum <= 15) {
                 const json = JSON.stringify(this.levelData);
                 localStorage.setItem('level_' + slotNum, json);
-                alert('Level saved to Slot ' + slotNum);
+
+                // Try to save via local server
+                fetch('/save-level', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ slot: slotNum, levelData: this.levelData }),
+                })
+                    .then(response => {
+                        if (response.ok) {
+                            alert('Level saved to Slot ' + slotNum + ' and exported to levels/ folder!');
+                        } else {
+                            throw new Error('Server returned error');
+                        }
+                    })
+                    .catch(error => {
+                        console.warn('Local server not found or error, falling back to download.', error);
+                        this.downloadLevelFile(slotNum, this.levelData);
+                        alert('Level saved to Slot ' + slotNum + '. File download triggered (Server not running).');
+                    });
+
             } else {
                 alert('Invalid Slot Number. Please enter 1-15.');
             }
@@ -1400,7 +1409,8 @@ class GameScene extends Phaser.Scene {
         this.debugText.setScrollFactor(0);
 
         // Timer
-        this.startTime = this.time.now;
+        this.startTime = 0;
+        this.gameStarted = false;
         this.isLevelComplete = false;
         this.isPaused = false;
 
@@ -1578,10 +1588,24 @@ class GameScene extends Phaser.Scene {
 
         if (this.isLevelComplete || this.isPaused) return;
 
+        if (!this.gameStarted) {
+            // Check for input to start
+            if (this.cursors.left.isDown || this.cursors.right.isDown || this.cursors.up.isDown || this.cursors.down.isDown ||
+                this.wasd.left.isDown || this.wasd.right.isDown || this.wasd.up.isDown || this.wasd.down.isDown ||
+                Phaser.Input.Keyboard.JustDown(this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE))) {
+
+                this.gameStarted = true;
+                this.startTime = time;
+            }
+        }
+
         this.player.update(this.cursors, this.wasd);
         this.gravitySystem.update();
 
-        const elapsed = (time - this.startTime) / 1000;
+        let elapsed = 0;
+        if (this.gameStarted) {
+            elapsed = (time - this.startTime) / 1000;
+        }
 
         this.debugText.setText([
             `Time: ${elapsed.toFixed(2)}s`,
