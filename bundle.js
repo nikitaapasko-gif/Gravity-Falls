@@ -54,9 +54,15 @@ class Player extends Phaser.Physics.Arcade.Sprite {
         this.isJumpingTransition = false;
 
         this.gravityDirection = 0; // 0: Down, 1: Right, 2: Up, 3: Left
+
+        // Jump Buffering & Coyote Time
+        this.jumpBufferTimer = 0;
+        this.coyoteTimer = 0;
+        this.bufferDuration = 150; // ms
+        this.coyoteDuration = 100; // ms
     }
 
-    update(cursors, wasd) {
+    update(cursors, wasd, delta) {
         const speed = 200;
 
         // Gravity Down (0) or Up (2) -> Use A/D for Left/Right movement (X axis)
@@ -82,15 +88,34 @@ class Player extends Phaser.Physics.Arcade.Sprite {
             }
         }
 
+        // Coyote Time Logic
         if (this.isOnFloor()) {
+            this.coyoteTimer = this.coyoteDuration;
             this.jumpCount = 0;
             this.isJumping = false;
+        } else {
+            this.coyoteTimer -= delta;
+        }
+
+        // Jump Buffer Logic
+        if (this.jumpBufferTimer > 0) {
+            this.jumpBufferTimer -= delta;
+        }
+
+        // Execute Jump if conditions met
+        if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
+            this.executeJump();
         }
     }
 
-    jump() {
-        // Only allow jump if on the floor
-        if (!this.isOnFloor()) return;
+    jumpRequest() {
+        this.jumpBufferTimer = this.bufferDuration;
+    }
+
+    executeJump() {
+        // Consume timers
+        this.jumpBufferTimer = 0;
+        this.coyoteTimer = 0;
 
         // Move 2 squares (64px) in 0.5s -> 128 px/s
         const jumpSpeed = 128;
@@ -367,7 +392,8 @@ class FinishLine extends Phaser.Physics.Arcade.Sprite {
         scene.add.existing(this);
         scene.physics.add.existing(this, true);
 
-        this.body.setSize(32, 32);
+        this.body.setSize(34, 34);
+        this.body.setOffset(-1, -1);
     }
 }
 
@@ -1298,6 +1324,7 @@ class GameScene extends Phaser.Scene {
 
     init(data) {
         this.levelData = (data && data.levelData) ? data.levelData : null;
+        this.levelIndex = (data && data.levelIndex) ? data.levelIndex : 1;
     }
 
     preload() {
@@ -1400,7 +1427,7 @@ class GameScene extends Phaser.Scene {
         });
 
         this.input.keyboard.on('keydown-SPACE', () => {
-            if (this.player.active) this.player.jump();
+            if (this.player.active) this.player.jumpRequest();
         });
 
         this.escKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
@@ -1599,7 +1626,7 @@ class GameScene extends Phaser.Scene {
             }
         }
 
-        this.player.update(this.cursors, this.wasd);
+        this.player.update(this.cursors, this.wasd, delta);
         this.gravitySystem.update();
 
         let elapsed = 0;
@@ -1639,36 +1666,61 @@ class GameScene extends Phaser.Scene {
 
         const bg = this.add.rectangle(cx, cy, 400, 300, 0x000000, 0.8);
 
-        this.add.text(cx, cy - 80, 'LEVEL COMPLETE!', {
+        this.add.text(cx, cy - 100, 'LEVEL COMPLETE!', {
             fontSize: '32px',
             fill: '#00ff00',
             fontStyle: 'bold'
         }).setOrigin(0.5);
 
-        this.add.text(cx, cy - 20, `Time: ${elapsed.toFixed(2)}s`, {
+        this.add.text(cx, cy - 60, `Time: ${elapsed.toFixed(2)}s`, {
             fontSize: '24px',
             fill: '#ffffff'
         }).setOrigin(0.5);
 
-        const restartBtn = this.add.text(cx, cy + 40, 'TRY AGAIN', {
+        // 1. Try Again
+        const restartBtn = this.add.text(cx, cy - 10, 'TRY AGAIN', {
             fontSize: '20px',
             fill: '#000000',
             backgroundColor: '#00ff00',
             padding: { x: 10, y: 5 }
         }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
-        const menuBtn = this.add.text(cx, cy + 90, 'MENU', {
-            fontSize: '20px',
-            fill: '#ffffff',
-            backgroundColor: '#444444',
-            padding: { x: 10, y: 5 }
-        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-
         restartBtn.on('pointerdown', () => {
             if (this.isTransitioning) return;
             this.isTransitioning = true;
-            this.scene.restart({ levelData: this.levelData });
+            this.scene.restart({ levelData: this.levelData, levelIndex: this.levelIndex });
         });
+
+        // 2. Next Level (if available)
+        const nextIndex = this.levelIndex + 1;
+        const nextLevelData = this.getLevelData(nextIndex);
+        let nextBtnY = cy + 40;
+
+        if (nextLevelData) {
+            const nextBtn = this.add.text(cx, nextBtnY, 'NEXT LEVEL', {
+                fontSize: '20px',
+                fill: '#000000',
+                backgroundColor: '#ffff00',
+                padding: { x: 10, y: 5 }
+            }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+
+            nextBtn.on('pointerdown', () => {
+                if (this.isTransitioning) return;
+                this.isTransitioning = true;
+                this.scene.start('GameScene', { levelData: nextLevelData, levelIndex: nextIndex });
+            });
+
+            // Shift Menu button down if Next Level exists
+            nextBtnY += 50;
+        }
+
+        // 3. Menu
+        const menuBtn = this.add.text(cx, nextBtnY, 'MENU', {
+            fontSize: '20px',
+            fill: '#ffffff',
+            backgroundColor: '#333',
+            padding: { x: 10, y: 5 }
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
         menuBtn.on('pointerdown', () => {
             if (this.isTransitioning) return;
@@ -1676,7 +1728,25 @@ class GameScene extends Phaser.Scene {
             this.scene.start('MainMenu');
         });
     }
+
+    getLevelData(index) {
+        // Check LocalStorage first
+        const savedJson = localStorage.getItem('level_' + index);
+        if (savedJson) {
+            try {
+                return JSON.parse(savedJson);
+            } catch (e) {
+                console.error('Failed to parse saved level:', e);
+            }
+        }
+        // Check File-based levels
+        if (window.LEVELS && window.LEVELS[index]) {
+            return window.LEVELS[index];
+        }
+        return null;
+    }
 }
+
 
 // Game Config
 const config = {
@@ -1689,7 +1759,7 @@ const config = {
         default: 'arcade',
         arcade: {
             gravity: { y: 300 },
-            debug: true
+            debug: false
         }
     },
     scene: [MainMenu, LevelSelectScene, GameScene, LevelEditor]
