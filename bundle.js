@@ -419,12 +419,15 @@ class LevelEditor extends Phaser.Scene {
             graphics.clear();
             graphics.fillStyle(0x888888);
             graphics.fillRect(0, 0, 32, 32);
+            graphics.lineStyle(4, 0x555555); // Darker border
+            graphics.strokeRect(0, 0, 32, 32);
             graphics.generateTexture('platform', 32, 32);
         }
 
         // Spike
         if (!this.textures.exists('spike')) {
             graphics.clear();
+            // Main red triangle
             graphics.fillStyle(0xff0000);
             graphics.beginPath();
             graphics.moveTo(0, 32);
@@ -432,14 +435,54 @@ class LevelEditor extends Phaser.Scene {
             graphics.lineTo(32, 32);
             graphics.closePath();
             graphics.fillPath();
+
+            // Darker right side
+            graphics.fillStyle(0xcc0000);
+            graphics.beginPath();
+            graphics.moveTo(16, 0);
+            graphics.lineTo(32, 32);
+            graphics.lineTo(16, 32);
+            graphics.closePath();
+            graphics.fillPath();
+
             graphics.generateTexture('spike', 32, 32);
         }
 
         // Enemy
         if (!this.textures.exists('enemy')) {
             graphics.clear();
+            // Body
             graphics.fillStyle(0xff00ff);
             graphics.fillCircle(16, 16, 16);
+
+            // Eyes
+            graphics.fillStyle(0xffffff);
+            graphics.fillCircle(10, 12, 4);
+            graphics.fillCircle(22, 12, 4);
+            graphics.fillStyle(0x000000);
+            graphics.fillCircle(10, 12, 1.5);
+            graphics.fillCircle(22, 12, 1.5);
+
+            // Angry Eyebrows
+            graphics.lineStyle(2, 0x000000);
+            graphics.beginPath();
+            graphics.moveTo(6, 8);
+            graphics.lineTo(14, 12);
+            graphics.moveTo(18, 12);
+            graphics.lineTo(26, 8);
+            graphics.strokePath();
+
+            // Sharp Teeth Mouth
+            graphics.beginPath();
+            graphics.moveTo(10, 22);
+            graphics.lineTo(12, 26);
+            graphics.lineTo(14, 22);
+            graphics.lineTo(16, 26);
+            graphics.lineTo(18, 22);
+            graphics.lineTo(20, 26);
+            graphics.lineTo(22, 22);
+            graphics.strokePath();
+
             graphics.generateTexture('enemy', 32, 32);
         }
 
@@ -448,6 +491,8 @@ class LevelEditor extends Phaser.Scene {
             graphics.clear();
             graphics.fillStyle(0xffd700); // Gold
             graphics.fillRect(0, 0, 32, 32);
+            graphics.lineStyle(4, 0xb8860b); // Darker gold
+            graphics.strokeRect(0, 0, 32, 32);
             graphics.generateTexture('finish', 32, 32);
         }
     }
@@ -1066,7 +1111,7 @@ class MainMenu extends Phaser.Scene {
     create() {
         const { width, height } = this.scale;
 
-        this.add.text(width / 2, height / 3, 'ROTATING GRAVITY', {
+        this.add.text(width / 2, height / 3, 'How to fall?', {
             fontSize: '64px',
             fill: '#ffffff',
             fontStyle: 'bold'
@@ -1079,14 +1124,9 @@ class MainMenu extends Phaser.Scene {
             padding: { x: 20, y: 10 }
         }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
-        const editorBtn = this.add.text(width / 2, height / 2 + 80, 'LEVEL EDITOR', {
-            fontSize: '32px',
-            fill: '#00ffff',
-            backgroundColor: '#333',
-            padding: { x: 20, y: 10 }
-        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
-        const exampleBtn = this.add.text(width / 2, height / 2 + 160, 'EXAMPLE LEVEL', {
+
+        const tutorialBtn = this.add.text(width / 2, height / 2 + 80, 'TUTORIAL LEVEL', {
             fontSize: '32px',
             fill: '#ffff00',
             backgroundColor: '#333',
@@ -1101,14 +1141,12 @@ class MainMenu extends Phaser.Scene {
             this.scene.start('LevelSelectScene');
         });
 
-        editorBtn.on('pointerdown', () => {
-            window.location.href = 'editor.html';
-        });
 
-        exampleBtn.on('pointerdown', () => {
+
+        tutorialBtn.on('pointerdown', () => {
             if (this.isTransitioning) return;
             this.isTransitioning = true;
-            this.startExampleLevel();
+            this.startTutorialLevel();
         });
 
         // Cleanup on shutdown
@@ -1120,27 +1158,9 @@ class MainMenu extends Phaser.Scene {
         this.events.off('shutdown', this.shutdown, this);
     }
 
-    startExampleLevel() {
-        const exampleData = {
-            platforms: [
-                { x: 400, y: 568, scaleX: 25, scaleY: 2 },
-                { x: 200, y: 400, scaleX: 5, scaleY: 1 },
-                { x: 600, y: 300, scaleX: 5, scaleY: 1 },
-                { x: 400, y: 150, scaleX: 2, scaleY: 1 }
-            ],
-            spikes: [
-                { x: 200, y: 370 },
-                { x: 600, y: 270 }
-            ],
-            enemies: [
-                { x: 400, y: 530, patrolDistance: 100 }
-            ],
-            finishLines: [
-                { x: 700, y: 100 }
-            ],
-            playerStart: { x: 100, y: 500 }
-        };
-        this.scene.start('GameScene', { levelData: exampleData });
+    startTutorialLevel() {
+        // Load Level 1 but with isTutorial flag
+        this.scene.start('GameScene', { levelIndex: 1, isTutorial: true });
     }
 }
 
@@ -1160,18 +1180,6 @@ class LevelSelectScene extends Phaser.Scene {
         }).setOrigin(0.5);
 
         this.editMode = false;
-        const modeBtn = this.add.text(width / 2, 100, 'MODE: PLAY', {
-            fontSize: '24px',
-            fill: '#00ff00',
-            backgroundColor: '#333',
-            padding: { x: 10, y: 5 }
-        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-
-        modeBtn.on('pointerdown', () => {
-            this.editMode = !this.editMode;
-            modeBtn.setText(this.editMode ? 'MODE: EDIT' : 'MODE: PLAY');
-            modeBtn.setColor(this.editMode ? '#ff0000' : '#00ff00');
-        });
 
         const gridCols = 5;
         const gridRows = 3;
@@ -1221,11 +1229,7 @@ class LevelSelectScene extends Phaser.Scene {
 
                 // Click
                 btnBg.on('pointerdown', () => {
-                    if (this.editMode) {
-                        window.location.href = 'editor.html?slot=' + currentLevel;
-                    } else {
-                        this.startLevel(currentLevel);
-                    }
+                    this.startLevel(currentLevel);
                 });
 
                 levelCount++;
@@ -1325,6 +1329,7 @@ class GameScene extends Phaser.Scene {
     init(data) {
         this.levelData = (data && data.levelData) ? data.levelData : null;
         this.levelIndex = (data && data.levelIndex) ? data.levelIndex : 1;
+        this.isTutorial = (data && data.isTutorial) ? data.isTutorial : false;
     }
 
     preload() {
@@ -1343,12 +1348,15 @@ class GameScene extends Phaser.Scene {
             graphics.clear();
             graphics.fillStyle(0x888888);
             graphics.fillRect(0, 0, 32, 32);
+            graphics.lineStyle(4, 0x555555); // Darker border
+            graphics.strokeRect(0, 0, 32, 32);
             graphics.generateTexture('platform', 32, 32);
         }
 
         // Spike
         if (!this.textures.exists('spike')) {
             graphics.clear();
+            // Main red triangle
             graphics.fillStyle(0xff0000);
             graphics.beginPath();
             graphics.moveTo(0, 32);
@@ -1356,14 +1364,54 @@ class GameScene extends Phaser.Scene {
             graphics.lineTo(32, 32);
             graphics.closePath();
             graphics.fillPath();
+
+            // Darker right side
+            graphics.fillStyle(0xcc0000);
+            graphics.beginPath();
+            graphics.moveTo(16, 0);
+            graphics.lineTo(32, 32);
+            graphics.lineTo(16, 32);
+            graphics.closePath();
+            graphics.fillPath();
+
             graphics.generateTexture('spike', 32, 32);
         }
 
         // Enemy
         if (!this.textures.exists('enemy')) {
             graphics.clear();
+            // Body
             graphics.fillStyle(0xff00ff);
             graphics.fillCircle(16, 16, 16);
+
+            // Eyes
+            graphics.fillStyle(0xffffff);
+            graphics.fillCircle(10, 12, 4);
+            graphics.fillCircle(22, 12, 4);
+            graphics.fillStyle(0x000000);
+            graphics.fillCircle(10, 12, 1.5);
+            graphics.fillCircle(22, 12, 1.5);
+
+            // Angry Eyebrows
+            graphics.lineStyle(2, 0x000000);
+            graphics.beginPath();
+            graphics.moveTo(6, 8);
+            graphics.lineTo(14, 12);
+            graphics.moveTo(18, 12);
+            graphics.lineTo(26, 8);
+            graphics.strokePath();
+
+            // Sharp Teeth Mouth
+            graphics.beginPath();
+            graphics.moveTo(10, 22);
+            graphics.lineTo(12, 26);
+            graphics.lineTo(14, 22);
+            graphics.lineTo(16, 26);
+            graphics.lineTo(18, 22);
+            graphics.lineTo(20, 26);
+            graphics.lineTo(22, 22);
+            graphics.strokePath();
+
             graphics.generateTexture('enemy', 32, 32);
         }
 
@@ -1372,6 +1420,8 @@ class GameScene extends Phaser.Scene {
             graphics.clear();
             graphics.fillStyle(0xffd700); // Gold
             graphics.fillRect(0, 0, 32, 32);
+            graphics.lineStyle(4, 0xb8860b); // Darker gold
+            graphics.strokeRect(0, 0, 32, 32);
             graphics.generateTexture('finish', 32, 32);
         }
     }
@@ -1397,7 +1447,18 @@ class GameScene extends Phaser.Scene {
         if (this.levelData) {
             this.loadLevel(this.levelData);
         } else {
-            this.createDefaultLevel();
+            // Try to load by index if data not passed directly
+            const data = this.getLevelData(this.levelIndex);
+            if (data) {
+                this.levelData = data;
+                this.loadLevel(data);
+            } else {
+                this.createDefaultLevel();
+            }
+        }
+
+        if (this.isTutorial) {
+            this.createTutorialPopup();
         }
 
         // Collisions
@@ -1432,8 +1493,7 @@ class GameScene extends Phaser.Scene {
 
         this.escKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
 
-        this.debugText = this.add.text(10, 10, '', { font: '16px Courier', fill: '#00ff00' });
-        this.debugText.setScrollFactor(0);
+
 
         // Timer
         this.startTime = 0;
@@ -1445,11 +1505,15 @@ class GameScene extends Phaser.Scene {
 
         this.isTransitioning = false;
 
+        // Hide cursor during gameplay
+        this.input.setDefaultCursor('none');
+
         // Cleanup on shutdown
         this.events.on('shutdown', this.shutdown, this);
     }
 
     shutdown() {
+        this.input.setDefaultCursor('default'); // Restore cursor
         this.input.removeAllListeners();
         this.input.keyboard.removeAllListeners();
         if (this.escKey) {
@@ -1526,15 +1590,67 @@ class GameScene extends Phaser.Scene {
         });
     }
 
+    createTutorialPopup() {
+        const { width, height } = this.scale;
+
+        // Pause game
+        this.physics.pause();
+        this.isPaused = true;
+        this.input.setDefaultCursor('default'); // Show cursor for popup
+
+        // 1. Semi-transparent background (alpha ~0.5)
+        const bg = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.5)
+            .setScrollFactor(0)
+            .setDepth(2000);
+
+        // 2. Main Table (almost opaque, alpha ~0.9)
+        const table = this.add.rectangle(width / 2, height / 2, 600, 300, 0x333333, 0.9)
+            .setStrokeStyle(2, 0xffffff)
+            .setScrollFactor(0)
+            .setDepth(2001);
+
+        // 3. Text
+        const textContent = 'Every time you jump, the gravity is changing its direction.\nIt pulls you down, right, up, left, and down again.\nUse "W", "S", "A", "D" to move and "Space" to jump.';
+
+        const text = this.add.text(width / 2, height / 2 - 20, textContent, {
+            fontSize: '20px',
+            fill: '#ffffff',
+            align: 'center',
+            wordWrap: { width: 550 }
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(2002);
+
+        // 4. OK Button
+        const okBtn = this.add.text(width / 2, height / 2 + 100, 'OK', {
+            fontSize: '24px',
+            fill: '#00ff00',
+            backgroundColor: '#222',
+            padding: { x: 20, y: 10 }
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true })
+            .setScrollFactor(0).setDepth(2002);
+
+        okBtn.on('pointerdown', () => {
+            bg.destroy();
+            table.destroy();
+            text.destroy();
+            okBtn.destroy();
+
+            this.physics.resume();
+            this.isPaused = false;
+            this.input.setDefaultCursor('none'); // Hide cursor again
+        });
+    }
+
     togglePause() {
         this.isPaused = !this.isPaused;
 
         if (this.isPaused) {
             this.physics.pause();
             this.pauseMenuElements.forEach(el => el.setVisible(true));
+            this.input.setDefaultCursor('default'); // Show cursor
         } else {
             this.physics.resume();
             this.pauseMenuElements.forEach(el => el.setVisible(false));
+            this.input.setDefaultCursor('none'); // Hide cursor
         }
     }
 
@@ -1634,14 +1750,7 @@ class GameScene extends Phaser.Scene {
             elapsed = (time - this.startTime) / 1000;
         }
 
-        this.debugText.setText([
-            `Time: ${elapsed.toFixed(2)}s`,
-            `FPS: ${Math.round(this.game.loop.actualFps)}`,
-            `Gravity: ${this.physics.world.gravity.x}, ${this.physics.world.gravity.y}`,
-            `Player Vel: ${Math.round(this.player.body.velocity.x)}, ${Math.round(this.player.body.velocity.y)}`,
-            `Player Pos: ${Math.round(this.player.x)}, ${Math.round(this.player.y)}`,
-            `Blocked: D:${this.player.body.blocked.down} U:${this.player.body.blocked.up} L:${this.player.body.blocked.left} R:${this.player.body.blocked.right}`
-        ]);
+
     }
 
     handlePlayerDeath(player, hazard) {
@@ -1658,6 +1767,7 @@ class GameScene extends Phaser.Scene {
         const elapsed = (this.time.now - this.startTime) / 1000;
         this.physics.pause();
         this.player.setTint(0xffff00);
+        this.input.setDefaultCursor('default'); // Show cursor for menu
 
         // UI Overlay
         const { width, height } = this.scale;
@@ -1692,27 +1802,41 @@ class GameScene extends Phaser.Scene {
         });
 
         // 2. Next Level (if available)
-        const nextIndex = this.levelIndex + 1;
-        const nextLevelData = this.getLevelData(nextIndex);
+        // 2. Next Level (Always show)
         let nextBtnY = cy + 40;
 
-        if (nextLevelData) {
-            const nextBtn = this.add.text(cx, nextBtnY, 'NEXT LEVEL', {
-                fontSize: '20px',
-                fill: '#000000',
-                backgroundColor: '#ffff00',
-                padding: { x: 10, y: 5 }
-            }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+        const nextBtn = this.add.text(cx, nextBtnY, 'NEXT LEVEL', {
+            fontSize: '20px',
+            fill: '#000000',
+            backgroundColor: '#ffff00',
+            padding: { x: 10, y: 5 }
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
-            nextBtn.on('pointerdown', () => {
-                if (this.isTransitioning) return;
-                this.isTransitioning = true;
-                this.scene.start('GameScene', { levelData: nextLevelData, levelIndex: nextIndex });
-            });
+        nextBtn.on('pointerdown', () => {
+            if (this.isTransitioning) return;
+            this.isTransitioning = true;
 
-            // Shift Menu button down if Next Level exists
-            nextBtnY += 50;
-        }
+            const nextIndex = this.levelIndex + 1;
+            let targetLevelData = this.getLevelData(nextIndex);
+            let targetIndex = nextIndex;
+
+            // If next level doesn't exist, loop back to Level 1
+            if (!targetLevelData) {
+                targetIndex = 1;
+                targetLevelData = this.getLevelData(1);
+            }
+
+            if (targetLevelData) {
+                this.scene.start('GameScene', { levelData: targetLevelData, levelIndex: targetIndex });
+            } else {
+                // Fallback if even Level 1 is missing (shouldn't happen usually)
+                console.error('No levels found!');
+                this.scene.start('MainMenu');
+            }
+        });
+
+        // Shift Menu button down
+        nextBtnY += 50;
 
         // 3. Menu
         const menuBtn = this.add.text(cx, nextBtnY, 'MENU', {
