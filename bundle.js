@@ -1328,7 +1328,7 @@ class GameScene extends Phaser.Scene {
 
     init(data) {
         this.levelData = (data && data.levelData) ? data.levelData : null;
-        this.levelIndex = (data && data.levelIndex) ? data.levelIndex : 1;
+        this.levelIndex = (data && data.levelIndex) ? parseInt(data.levelIndex) : 1;
         this.isTutorial = (data && data.isTutorial) ? data.isTutorial : false;
     }
 
@@ -1431,6 +1431,9 @@ class GameScene extends Phaser.Scene {
         this.physics.world.setBounds(0, 0, 4000, 4000);
         this.cameras.main.setBounds(0, 0, 4000, 4000);
 
+        // Hide cursor during gameplay (default)
+        this.input.setDefaultCursor('none');
+
         // Visual Field Boundary
         const graphics = this.add.graphics();
         graphics.lineStyle(4, 0xff0000, 1);
@@ -1505,8 +1508,7 @@ class GameScene extends Phaser.Scene {
 
         this.isTransitioning = false;
 
-        // Hide cursor during gameplay
-        this.input.setDefaultCursor('none');
+
 
         // Cleanup on shutdown
         this.events.on('shutdown', this.shutdown, this);
@@ -1757,7 +1759,7 @@ class GameScene extends Phaser.Scene {
         if (this.isLevelComplete) return;
         if (this.isTransitioning) return;
         this.isTransitioning = true;
-        this.scene.restart({ levelData: this.levelData });
+        this.scene.restart({ levelData: this.levelData, levelIndex: this.levelIndex });
     }
 
     handleLevelComplete(player, finishLine) {
@@ -1816,7 +1818,13 @@ class GameScene extends Phaser.Scene {
             if (this.isTransitioning) return;
             this.isTransitioning = true;
 
-            const nextIndex = this.levelIndex + 1;
+            let nextIndex = this.levelIndex + 1;
+
+            // Explicit loop after level 15
+            if (this.levelIndex >= 15) {
+                nextIndex = 1;
+            }
+
             let targetLevelData = this.getLevelData(nextIndex);
             let targetIndex = nextIndex;
 
