@@ -211,11 +211,13 @@ class Enemy extends Phaser.Physics.Arcade.Sprite {
         this.speed = 50;
         this.platform = null;
         this.platformsGroup = null;
+        this.spikesGroup = null;
         this.orientation = 'top'; // top, bottom, left, right
     }
 
-    attachToPlatform(platforms) {
+    attachToPlatform(platforms, spikes) {
         this.platformsGroup = platforms;
+        this.spikesGroup = spikes;
 
         // Find nearest platform for initial placement
         let nearest = null;
@@ -347,7 +349,15 @@ class Enemy extends Phaser.Physics.Arcade.Sprite {
             Math.abs(plat.x - wallX) < 20 && Math.abs(plat.y - wallY) < 20
         );
 
-        if (!hasGround || hasWall) {
+        // Check for spikes
+        let hasSpike = false;
+        if (this.spikesGroup) {
+            hasSpike = this.spikesGroup.getChildren().some(spike =>
+                Math.abs(spike.x - wallX) < 20 && Math.abs(spike.y - wallY) < 20
+            );
+        }
+
+        if (!hasGround || hasWall || hasSpike) {
             this.speed *= -1;
 
             // Apply new velocity immediately
@@ -518,21 +528,21 @@ class LevelEditor extends Phaser.Scene {
         this.createUI();
         this.createGrid();
 
+        this.isDrawing = false;
+
         this.input.on('pointerdown', (pointer) => {
-            if (pointer.x < 100) return; // Ignore clicks on UI panel (screen space)
+            if (pointer.x < 100) return;
+            this.isDrawing = true;
+            this.handleInput(pointer);
+        });
 
-            // Use World Coordinates relative to Main Camera (zoomed)
-            const worldPoint = pointer.positionToCamera(this.cameras.main);
-            const worldX = worldPoint.x;
-            const worldY = worldPoint.y;
+        this.input.on('pointerup', () => {
+            this.isDrawing = false;
+        });
 
-            const x = Math.floor(worldX / this.gridSize) * this.gridSize + this.gridSize / 2;
-            const y = Math.floor(worldY / this.gridSize) * this.gridSize + this.gridSize / 2;
-
-            if (pointer.rightButtonDown()) {
-                this.removeObjectAt(x, y);
-            } else {
-                this.placeObject(x, y);
+        this.input.on('pointermove', (pointer) => {
+            if (this.isDrawing) {
+                this.handleInput(pointer);
             }
         });
 
@@ -811,9 +821,38 @@ class LevelEditor extends Phaser.Scene {
         this.objectsContainer = this.add.container();
     }
 
+    handleInput(pointer) {
+        if (pointer.x < 100) return; // Ignore clicks on UI panel (screen space)
+
+        // Use World Coordinates relative to Main Camera (zoomed)
+        const worldPoint = pointer.positionToCamera(this.cameras.main);
+        const worldX = worldPoint.x;
+        const worldY = worldPoint.y;
+
+        const x = Math.floor(worldX / this.gridSize) * this.gridSize + this.gridSize / 2;
+        const y = Math.floor(worldY / this.gridSize) * this.gridSize + this.gridSize / 2;
+
+        if (pointer.rightButtonDown()) {
+            this.removeObjectAt(x, y);
+        } else {
+            this.placeObject(x, y);
+        }
+    }
+
     placeObject(x, y) {
-        // Remove existing at this spot first to avoid stacking
-        this.removeObjectAt(x, y);
+        // Check if object of same type already exists at this spot
+        const existing = this.objectsContainer.list.find(child =>
+            Math.abs(child.x - x) < 1 && Math.abs(child.y - y) < 1
+        );
+
+        if (existing) {
+            const type = existing.getData('type');
+            if (type === this.currentTool) {
+                return; // Already exists, skip
+            }
+            // Different type, remove it
+            this.removeObjectAt(x, y);
+        }
 
         let obj;
         if (this.currentTool === 'platform') {
@@ -1124,8 +1163,6 @@ class MainMenu extends Phaser.Scene {
             padding: { x: 20, y: 10 }
         }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
-
-
         const tutorialBtn = this.add.text(width / 2, height / 2 + 80, 'TUTORIAL LEVEL', {
             fontSize: '32px',
             fill: '#ffff00',
@@ -1140,8 +1177,6 @@ class MainMenu extends Phaser.Scene {
             this.isTransitioning = true;
             this.scene.start('LevelSelectScene');
         });
-
-
 
         tutorialBtn.on('pointerdown', () => {
             if (this.isTransitioning) return;
@@ -1679,7 +1714,7 @@ class GameScene extends Phaser.Scene {
         // Enemy
         const enemy = new Enemy(this, cx + 400, cy - 50);
         this.enemies.add(enemy);
-        enemy.attachToPlatform(this.platforms);
+        enemy.attachToPlatform(this.platforms, this.spikes);
 
         // Finish Line
         this.finishLines.add(new FinishLine(this, cx + 400, cy - 100));
@@ -1707,7 +1742,7 @@ class GameScene extends Phaser.Scene {
             data.enemies.forEach(e => {
                 const enemy = new Enemy(this, e.x, e.y);
                 this.enemies.add(enemy);
-                enemy.attachToPlatform(this.platforms);
+                enemy.attachToPlatform(this.platforms, this.spikes);
             });
         }
         if (data.finishLines) {
