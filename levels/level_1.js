@@ -146,7 +146,7 @@ window.LEVELS[1] = {
     }
   ],
   "playerStart": {
-    "x": 208,
+    "x": 207,
     "y": 304
   }
 };
